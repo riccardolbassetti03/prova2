@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Obiettivo 375 Ore</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#121212">
+    
+    <style>
+        :root {
+            --bg-color: #121212;
+            --card-bg: #1e1e1e;
+            --text-main: #ffffff;
+            --text-muted: #a0a0a0;
+            --accent: #00adb5;
+            --accent-hover: #008c93;
+            --danger: #ff5252;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 400px;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        /* Progress Bar */
+        .progress-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+
+        .progress-bar-bg {
+            background-color: #333;
+            border-radius: 10px;
+            height: 20px;
+            width: 100%;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .progress-bar-fill {
+            background-color: var(--accent);
+            height: 100%;
+            width: 0%;
+            transition: width 0.5s ease;
+        }
+
+        .progress-text {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        /* Form Input */
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 15px;
+        }
+
+        label {
+            margin-bottom: 5px;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        input {
+            background-color: #2a2a2a;
+            border: 1px solid #444;
+            color: white;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: var(--accent);
+        }
+
+        button {
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background-color: var(--accent-hover);
+        }
+
+        /* History List */
+        .history-title {
+            margin-bottom: 15px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+        }
+
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #2a2a2a;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+
+        .history-info strong {
+            display: block;
+            color: var(--accent);
+            font-size: 1.1rem;
+        }
+
+        .history-info span {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        .delete-btn {
+            background-color: transparent;
+            color: var(--danger);
+            border: none;
+            font-size: 1.5rem;
+            width: auto;
+            padding: 0 10px;
+        }
+
+        .delete-btn:hover {
+            background-color: transparent;
+            color: #ff1a1a;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>🎯 Obiettivo 375 Ore</h1>
+
+        <div class="card">
+            <div class="progress-header">
+                <span>Completato:</span>
+                <span id="total-hours-display">0 / 375</span>
+            </div>
+            <div class="progress-bar-bg">
+                <div class="progress-bar-fill" id="progress-bar"></div>
+            </div>
+            <div class="progress-text" id="remaining-text">Mancano 375 ore</div>
+        </div>
+
+        <div class="card">
+            <form id="add-form">
+                <div class="form-group">
+                    <label for="date-input">Data (es. 30 Gennaio)</label>
+                    <input type="text" id="date-input" placeholder="Oggi, o es. 30 Gennaio" required>
+                </div>
+                <div class="form-group">
+                    <label for="hours-input">Ore effettuate</label>
+                    <input type="number" id="hours-input" step="0.5" min="0.5" placeholder="Es. 8" required>
+                </div>
+                <button type="submit">➕ Aggiungi Ore</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2 class="history-title">Registro Ore</h2>
+            <div id="history-list">
+                </div>
+        </div>
+    </div>
+
+    <script>
+        const GOAL = 375;
+        let entries = JSON.parse(localStorage.getItem('hoursTrackerEntries')) || [];
+
+        // Imposta la data di oggi come predefinita
+        const oggi = new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+        document.getElementById('date-input').value = oggi;
+
+        function updateUI() {
+            const historyList = document.getElementById('history-list');
+            historyList.innerHTML = '';
+            let totalHours = 0;
+
+            // Ordina dal più recente (in base all'inserimento)
+            const reversedEntries = [...entries].reverse();
+
+            reversedEntries.forEach(entry => {
+                totalHours += entry.hours;
+
+                const item = document.createElement('div');
+                item.className = 'history-item';
+                item.innerHTML = `
+                    <div class="history-info">
+                        <strong>+ ${entry.hours} ore</strong>
+                        <span>${entry.date}</span>
+                    </div>
+                    <button class="delete-btn" onclick="deleteEntry(${entry.id})">&times;</button>
+                `;
+                historyList.appendChild(item);
+            });
+
+            // Se non ci sono voci
+            if (entries.length === 0) {
+                historyList.innerHTML = '<p style="text-align:center; color:#a0a0a0;">Nessuna ora registrata.</p>';
+            }
+
+            // Aggiorna la barra e i testi
+            const percentage = Math.min((totalHours / GOAL) * 100, 100);
+            document.getElementById('progress-bar').style.width = percentage + '%';
+            document.getElementById('total-hours-display').innerText = `${totalHours} / ${GOAL}`;
+            
+            const remaining = GOAL - totalHours;
+            if (remaining > 0) {
+                document.getElementById('remaining-text').innerText = `Mancano ${remaining} ore all'obiettivo`;
+            } else {
+                document.getElementById('remaining-text').innerText = `🎉 Obiettivo Raggiunto!`;
+                document.getElementById('remaining-text').style.color = '#00adb5';
+            }
+        }
+
+        // Funzione per aggiungere ore
+        document.getElementById('add-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const dateVal = document.getElementById('date-input').value;
+            const hoursVal = parseFloat(document.getElementById('hours-input').value);
+
+            const newEntry = {
+                id: Date.now(),
+                date: dateVal,
+                hours: hoursVal
+            };
+
+            entries.push(newEntry);
+            localStorage.setItem('hoursTrackerEntries', JSON.stringify(entries));
+            
+            // Resetta solo il campo ore
+            document.getElementById('hours-input').value = '';
+            updateUI();
+        });
+
+        // Funzione per eliminare una riga in caso di errore
+        window.deleteEntry = function(id) {
+            if(confirm("Vuoi davvero eliminare questa registrazione?")) {
+                entries = entries.filter(entry => entry.id !== id);
+                localStorage.setItem('hoursTrackerEntries', JSON.stringify(entries));
+                updateUI();
+            }
+        };
+
+        // Registrazione del Service Worker (Per PWA)
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js')
+            .then(() => console.log("Service Worker Registrato!"))
+            .catch(err => console.error("Errore Service Worker", err));
+        }
+
+        // Inizializza l'app al caricamento
+        updateUI();
+    </script>
+</body>
+</html>
