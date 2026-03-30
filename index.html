@@ -8,7 +8,9 @@
     <meta name="theme-color" content="#121212">
     
     <style>
+        /* Forza i popup nativi in modalità scura */
         :root {
+            color-scheme: dark;
             --bg-color: #121212;
             --card-bg: #1e1e1e;
             --text-main: #ffffff;
@@ -66,10 +68,11 @@
         .progress-bar-bg {
             background-color: #333;
             border-radius: 10px;
-            height: 20px;
+            height: 24px;
             width: 100%;
             overflow: hidden;
             margin-bottom: 10px;
+            position: relative;
         }
 
         .progress-bar-fill {
@@ -77,6 +80,20 @@
             height: 100%;
             width: 0%;
             transition: width 0.5s ease;
+        }
+
+        /* Testo della percentuale dentro la barra */
+        .progress-percentage {
+            position: absolute;
+            width: 100%;
+            text-align: center;
+            top: 50%;
+            left: 0;
+            transform: translateY(-50%);
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
         }
 
         .progress-text {
@@ -90,6 +107,15 @@
             display: flex;
             flex-direction: column;
             margin-bottom: 15px;
+        }
+
+        .time-row {
+            display: flex;
+            gap: 15px;
+        }
+
+        .time-row .form-group {
+            flex: 1;
         }
 
         label {
@@ -106,6 +132,7 @@
             border-radius: 8px;
             font-size: 1rem;
             outline: none;
+            width: 100%;
         }
 
         input:focus {
@@ -123,6 +150,7 @@
             cursor: pointer;
             width: 100%;
             transition: background 0.3s;
+            margin-top: 10px;
         }
 
         button:hover {
@@ -155,6 +183,8 @@
         .history-info span {
             color: var(--text-muted);
             font-size: 0.85rem;
+            display: block;
+            margin-top: 3px;
         }
 
         .delete-btn {
@@ -164,6 +194,7 @@
             font-size: 1.5rem;
             width: auto;
             padding: 0 10px;
+            margin-top: 0;
         }
 
         .delete-btn:hover {
@@ -184,6 +215,7 @@
             </div>
             <div class="progress-bar-bg">
                 <div class="progress-bar-fill" id="progress-bar"></div>
+                <div class="progress-percentage" id="progress-percentage">0%</div>
             </div>
             <div class="progress-text" id="remaining-text">Mancano 375 ore</div>
         </div>
@@ -191,13 +223,26 @@
         <div class="card">
             <form id="add-form">
                 <div class="form-group">
-                    <label for="date-input">Data (es. 30 Gennaio)</label>
-                    <input type="text" id="date-input" placeholder="Oggi, o es. 30 Gennaio" required>
+                    <label for="date-input">Data</label>
+                    <input type="date" id="date-input" required>
                 </div>
+                
+                <div class="time-row">
+                    <div class="form-group">
+                        <label for="start-time">Ora Entrata</label>
+                        <input type="time" id="start-time" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="end-time">Ora Uscita</label>
+                        <input type="time" id="end-time" required>
+                    </div>
+                </div>
+
                 <div class="form-group">
-                    <label for="hours-input">Ore effettuate</label>
-                    <input type="number" id="hours-input" step="0.5" min="0.5" placeholder="Es. 8" required>
+                    <label for="break-time">Pausa (in minuti)</label>
+                    <input type="number" id="break-time" value="30" min="0" required>
                 </div>
+
                 <button type="submit">➕ Aggiungi Ore</button>
             </form>
         </div>
@@ -213,73 +258,112 @@
         const GOAL = 375;
         let entries = JSON.parse(localStorage.getItem('hoursTrackerEntries')) || [];
 
-        // Imposta la data di oggi come predefinita
-        const oggi = new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
-        document.getElementById('date-input').value = oggi;
+        // Imposta la data di oggi come predefinita nel calendario
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('date-input').value = today;
 
         function updateUI() {
             const historyList = document.getElementById('history-list');
             historyList.innerHTML = '';
             let totalHours = 0;
 
-            // Ordina dal più recente (in base all'inserimento)
             const reversedEntries = [...entries].reverse();
 
             reversedEntries.forEach(entry => {
                 totalHours += entry.hours;
+
+                // Formatta la data per renderla più leggibile nel registro (es. 30/03/2026)
+                const dateObj = new Date(entry.date);
+                const formattedDate = dateObj.toLocaleDateString('it-IT');
 
                 const item = document.createElement('div');
                 item.className = 'history-item';
                 item.innerHTML = `
                     <div class="history-info">
                         <strong>+ ${entry.hours} ore</strong>
-                        <span>${entry.date}</span>
+                        <span>${formattedDate} • ${entry.start} - ${entry.end} (Pausa: ${entry.breakMins}m)</span>
                     </div>
                     <button class="delete-btn" onclick="deleteEntry(${entry.id})">&times;</button>
                 `;
                 historyList.appendChild(item);
             });
 
-            // Se non ci sono voci
             if (entries.length === 0) {
                 historyList.innerHTML = '<p style="text-align:center; color:#a0a0a0;">Nessuna ora registrata.</p>';
             }
 
+            // Arrotonda il totale a due decimali per evitare numeri infiniti
+            totalHours = Math.round(totalHours * 100) / 100;
+
             // Aggiorna la barra e i testi
-            const percentage = Math.min((totalHours / GOAL) * 100, 100);
+            const percentageRaw = (totalHours / GOAL) * 100;
+            const percentage = Math.min(percentageRaw, 100).toFixed(1); // Arrotonda la percentuale a 1 decimale
+            
             document.getElementById('progress-bar').style.width = percentage + '%';
+            document.getElementById('progress-percentage').innerText = percentage + '%';
             document.getElementById('total-hours-display').innerText = `${totalHours} / ${GOAL}`;
             
-            const remaining = GOAL - totalHours;
+            const remaining = Math.round((GOAL - totalHours) * 100) / 100;
             if (remaining > 0) {
                 document.getElementById('remaining-text').innerText = `Mancano ${remaining} ore all'obiettivo`;
+                document.getElementById('remaining-text').style.color = 'var(--text-muted)';
             } else {
                 document.getElementById('remaining-text').innerText = `🎉 Obiettivo Raggiunto!`;
                 document.getElementById('remaining-text').style.color = '#00adb5';
             }
         }
 
-        // Funzione per aggiungere ore
+        // Funzione per calcolare e aggiungere ore
         document.getElementById('add-form').addEventListener('submit', function(e) {
             e.preventDefault();
             const dateVal = document.getElementById('date-input').value;
-            const hoursVal = parseFloat(document.getElementById('hours-input').value);
+            const startVal = document.getElementById('start-time').value;
+            const endVal = document.getElementById('end-time').value;
+            const breakVal = parseInt(document.getElementById('break-time').value) || 0;
+
+            // Trasforma le ore in minuti per un calcolo facile
+            const [startH, startM] = startVal.split(':').map(Number);
+            const [endH, endM] = endVal.split(':').map(Number);
+
+            let startTotalMins = (startH * 60) + startM;
+            let endTotalMins = (endH * 60) + endM;
+
+            // Se l'orario di uscita è minore di quello di entrata (es. turno di notte) aggiungi 24 ore
+            if (endTotalMins < startTotalMins) {
+                endTotalMins += 24 * 60;
+            }
+
+            // Calcola i minuti lavorati effettivi e trasformali in ore
+            let workedMins = endTotalMins - startTotalMins - breakVal;
+            
+            if (workedMins <= 0) {
+                alert("Errore: Le ore di pausa superano o equivalgono alle ore lavorate!");
+                return;
+            }
+
+            let calculatedHours = workedMins / 60;
+            // Arrotonda a 2 cifre decimali
+            calculatedHours = Math.round(calculatedHours * 100) / 100;
 
             const newEntry = {
                 id: Date.now(),
                 date: dateVal,
-                hours: hoursVal
+                start: startVal,
+                end: endVal,
+                breakMins: breakVal,
+                hours: calculatedHours
             };
 
             entries.push(newEntry);
             localStorage.setItem('hoursTrackerEntries', JSON.stringify(entries));
             
-            // Resetta solo il campo ore
-            document.getElementById('hours-input').value = '';
+            // Pulisce solo gli orari, lascia la data e la pausa com'erano
+            document.getElementById('start-time').value = '';
+            document.getElementById('end-time').value = '';
+            
             updateUI();
         });
 
-        // Funzione per eliminare una riga in caso di errore
         window.deleteEntry = function(id) {
             if(confirm("Vuoi davvero eliminare questa registrazione?")) {
                 entries = entries.filter(entry => entry.id !== id);
@@ -288,14 +372,11 @@
             }
         };
 
-        // Registrazione del Service Worker (Per PWA)
         if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('sw.js')
-            .then(() => console.log("Service Worker Registrato!"))
             .catch(err => console.error("Errore Service Worker", err));
         }
 
-        // Inizializza l'app al caricamento
         updateUI();
     </script>
 </body>
